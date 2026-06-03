@@ -27,6 +27,10 @@ SNPeBoT2 is a downloadable package for predicting the effect of SNPs on transcri
    - [AllPredictions.AvgHiC.ABC0.015.minus150.ForABCPaperV3.txt.gz](https://mitra.stanford.edu/engreitz/oak/public/Nasser2021/AllPredictions.AvgHiC.ABC0.015.minus150.ForABCPaperV3.txt.gz)
    - [disgenet/all_gene_disease_pmid_associations.tsv.gz](https://www.disgenet.org) **Store in AssociationFilter/disgenet/, An account is required to access disgenet (Free for academic purposes)**
 
+4. **Set up the conda environment**
+   - Run 'conda env create -f environment.yml' in the folder containing the environment.yml file
+   - Activate the environmemt by running 'conda activate snpebot_2'.  
+
 ---
 
 ## Usage
@@ -83,3 +87,14 @@ Predicts whether a SNP is associated with a disease, based on the output of `Pre
 
 **Output:**
 - Results are stored in `Output_{job_id}/associations/assoc_{SNP_ID}.csv`
+
+### `transfer_learning.py`
+
+Fine tunes the general SNPeBoT2 model using transfer learning to user supplied data.
+
+**Arguments:**
+Details on input can be retrieved with the command `python transfer_learning.py --help`. 
+
+
+
+
