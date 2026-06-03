@@ -28,8 +28,8 @@ SNPeBoT2 is a downloadable package for predicting the effect of SNPs on transcri
    - [disgenet/all_gene_disease_pmid_associations.tsv.gz](https://www.disgenet.org) **Store in AssociationFilter/disgenet/, An account is required to access disgenet (Free for academic purposes)**
 
 4. **Set up the conda environment**
-   - Run 'conda env create -f environment.yml' in the folder containing the environment.yml file
-   - Activate the environmemt by running 'conda activate snpebot_2'.  
+   - Run `conda env create -f environment.yml` in the folder containing the environment.yml file
+   - Activate the environmemt by running `conda activate snpebot_2`.  
 
 ---
 
