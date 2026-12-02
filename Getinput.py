@@ -78,7 +78,7 @@ dup=0
 
 for x in ids:
       ASB+=1
-      for i in range(0,8):
+      for i in range(0,8):#SNPeBoT2 only predicts off of half so I am seeing if I can implement a time save here
             if get_window(ids[x][0], i) in positionsRun:
                   dup+=1
             if get_window(ids[x][1], i) in positionsRun:

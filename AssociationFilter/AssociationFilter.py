@@ -4,6 +4,7 @@ import pickle
 #from Classify_as_regulator import analyze_regulatory_regions
 import os
 from pyliftover import LiftOver
+import pyranges as pr
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -14,6 +15,10 @@ ABCdf = pd.read_csv(
     "AllPredictions.AvgHiC.ABC0.015.minus150.ForABCPaperV3.txt",
     sep="\t"
 )
+
+
+gr = pr.read_gtf("gencode.v50.annotation.gtf.gz")
+gr_genes = gr[gr.Feature == "gene"]
 
 with open(os.path.join(BASE_DIR, "TF_to_JASPAR.pkl"),"rb") as fd:
     TF_TO_JASPAR=pickle.load(fd)
@@ -105,30 +110,55 @@ def get_genes_near_snp(chrom, pos, window=500000, assembly='hg38'):
     Query Ensembl REST API for genes whose TSS is within ±window of SNP.
     Returns list of (gene_id, gene_name, tss, strand, distance).
     """
+    #Patrick these are the changes that need to be made for offline retrieval of genes in range
+    #target = pr.from_dict({"Chromosome": ["chr2"], "Start": [64360098], "End": [65360098]})
+    #result = genes.overlap(target)
+    #result_df = result.as_df()[["gene_name", "gene_type", "Chromosome", "Start", "End"]]
+
     if assembly == 'hg19':
         lo = LiftOver('hg19', 'hg38')
         coord = lo.convert_coordinate(chrom, int(pos))
         pos = coord[0][1]
     
-    server = "https://rest.ensembl.org"
+    #server = "https://rest.ensembl.org"
     region_start = pos - window
     region_end = pos + window
-    ext = f"/overlap/region/human/{chrom}:{region_start}-{region_end}?feature=gene"
-    r = requests.get(server + ext, headers={"Content-Type": "application/json"})
-    r.raise_for_status()
-    genes = r.json()
+    if str(chrom)[0:3] != "chr":
+        chrom_prepped= "chr"+str(chrom)
+    else:
+        chrom_prepped=chrom
+    target = pr.from_dict({"Chromosome": [chrom_prepped], "Start": [region_start], "End": [region_end]})
+    print(target)
+    result = gr_genes.overlap(target)
+    result_df = result.as_df()[["gene_name","gene_id" ,"Strand", "Chromosome", "Start", "End"]]
+    #ext = f"/overlap/region/human/{chrom}:{region_start}-{region_end}?feature=gene"
+    #r = requests.get(server + ext, headers={"Content-Type": "application/json"})
+    #r.raise_for_status()
+    #genes = r.json()
     hits = []
-    for g in genes:
-        gene_id = g["id"]  # Ensembl stable gene ID, e.g. ENSG00000123456
-        gene_name = g.get("external_name", gene_id)  # Symbol or fallback to ID
-        strand = g["strand"]
-        start = g["start"]
-        end = g["end"]
-        # Determine TSS
+    for row in result_df.itertuples():
+        gene_name = row.gene_name
+        gene_id = row.gene_id
+        strand = row.Strand
+        chrom = row.Chromosome
+        start = row.Start
+        end = row.End
         tss = start if strand == 1 else end
-        # Check TSS within ±window
         if abs(tss - pos) <= window:
             hits.append((gene_id, gene_name, tss, strand, abs(tss - pos)))
+
+
+    #for g in genes:
+    #    gene_id = g["id"]  # Ensembl stable gene ID, e.g. ENSG00000123456
+    #    gene_name = g.get("external_name", gene_id)  # Symbol or fallback to ID
+    #    strand = g["strand"]
+    #    start = g["start"]
+    #    end = g["end"]
+        # Determine TSS
+    #    tss = start if strand == 1 else end
+        # Check TSS within ±window
+    #    if abs(tss - pos) <= window:
+    #        hits.append((gene_id, gene_name, tss, strand, abs(tss - pos)))
     # Sort by distance to SNP
     hits.sort(key=lambda x: x[4])
     return hits
@@ -200,9 +230,10 @@ def run_regulatory_analysis(
 
     regulated_genes = find_target_genes('chr'+str(chrom), hg19pos)
 
-
     rows = []
-
+    #Change to allow for all ABC predictions to be recorde
+    ABC_genes_included = set()
+    #end of first change
     for gene_id, gene_name, tss, strand, dist in genes:
 
         if gene_name not in target_genes:
@@ -215,6 +246,9 @@ def run_regulatory_analysis(
         if gene_name in regulated_genes:
             is_regulator = True
             regulator_score = 1
+            #Change to allow for all ABC predictions to be recorde
+            ABC_genes_included.add(gene_name)
+            #end of first change
         else:
             is_regulator = False
             regulator_score = 0
@@ -228,7 +262,7 @@ def run_regulatory_analysis(
                 "TargetGeneSymbol": gene_name,
                 "TargetGeneID": gene_id,
                 "SNPeBoT2_prediction": SNPeBoT2_prediction,
-                "gene_distance_bp": dist,
+                "gene_distance_bp": True,  # setting a value to indicate that it is within the 500KB distance filtered for! dist,
                 "regulator_score": regulator_score,
                 "regulator": is_regulator,
                 "disease_name": None,
@@ -242,13 +276,51 @@ def run_regulatory_analysis(
                     "TargetGeneSymbol": gene_name,
                     "TargetGeneID": gene_id,
                     "SNPeBoT2_prediction": SNPeBoT2_prediction,
-                    "gene_distance_bp": dist,
+                    "gene_distance_bp": True,# setting a value to indicate that it is within the 500KB distance filtered for! dist,
                     "regulator_score": regulator_score,
                     "regulator": is_regulator,
                     "disease_name": d["diseaseName"],
                     "disease_id": d["diseaseId"],
                     "pmid": d["pmid"]
                 })
+    #Changes to allow all ABC predicions to be included
+    for ABC_gene in regulated_genes:
+        if ABC_gene not in ABC_genes_included:
+            is_regulator = True
+            regulator_score = 1
+            gene_name = ABC_gene
+            gene_id = "NA"
+            dist = False # distance is set to false to indicate it falls outside of the original range stipulated
+            disease_hits = disgenet_df[disgenet_df["geneSymbol"] == gene_name]
+            if disease_hits.empty:
+                rows.append({
+                    "TF": TF,
+                    "TargetGeneSymbol": gene_name,
+                    "TargetGeneID": gene_id,
+                    "SNPeBoT2_prediction": SNPeBoT2_prediction,
+                    "gene_distance_bp": dist,
+                    "regulator_score": regulator_score,
+                    "regulator": is_regulator,
+                    "disease_name": None,
+                    "disease_id": None,
+                    "pmid": None
+                })
+            else:
+                for _, d in disease_hits.iterrows():
+                    rows.append({
+                        "TF": TF,
+                        "TargetGeneSymbol": gene_name,
+                        "TargetGeneID": gene_id,
+                        "SNPeBoT2_prediction": SNPeBoT2_prediction,
+                        "gene_distance_bp": dist,
+                        "regulator_score": regulator_score,
+                        "regulator": is_regulator,
+                        "disease_name": d["diseaseName"],
+                        "disease_id": d["diseaseId"],
+                        "pmid": d["pmid"]
+                    })
+
+    #end of final change
 
     final_df = pd.DataFrame(rows)
 
@@ -279,7 +351,7 @@ def run_regulatory_analysis(
     # --- Completeness score ---
     final_df["completeness_score"] = (
         final_df["SNPeBoT2_prediction"].isin(["gain", "loss"]).astype(int)
-        + final_df["regulator_score"]
+        + final_df["gene_distance_bp"].astype(int)#final_df["regulator_score"]
         + final_df["regulator"].astype(int)
         + final_df["disease_name"].notna().astype(int)
     )
